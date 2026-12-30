@@ -1,0 +1,56 @@
+name: Check public website
+on:
+  workflow_run:
+    workflows: [Portfolio]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: published-site-check
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Pages HTML and public assets
+        shell: python
+        run: |
+          import re, time
+          from urllib.request import urlopen
+          from urllib.parse import urljoin
+          from concurrent.futures import ThreadPoolExecutor
+
+          base = 'https://neravik896.github.io/portfolio/'
+          def get(path):
+              url = urljoin(base, path)
+              if not url.startswith(base):
+                  raise ValueError(path)
+              with urlopen(url, timeout=12) as res:
+                  content = res.read()
+                  if res.status != 200 or not content:
+                      raise ValueError(url)
+                  if path and res.headers.get_content_type() == 'text/html':
+                      raise ValueError(url)
+                  print(res.status, len(content), url)
+                  return content
+
+          for attempt in range(6):
+              try:
+                  html = get('').decode()
+                  if 'Денис' not in html or 'lang="uk"' not in html:
+                      raise ValueError('Unexpected document')
+                  files = re.findall(r'(?:href|src)="(/portfolio/assets/[^"]+)"', html)
+                  if not all(any(f.endswith(ext) for f in files) for ext in ['.js', '.css']):
+                      raise ValueError('No Vite build')
+                  files += ['portrait.webp', 'chrome.webp', 'dk.svg', 'preview.jpg',
+                            'assembly.webp', 'mark.webp', 'projects/drozd.webp']
+                  with ThreadPoolExecutor(4) as pool:
+                      list(pool.map(get, files))
+                  break
+              except Exception:
+                  if attempt == 5:
+                      raise
+                  time.sleep(12)
