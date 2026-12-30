@@ -4,14 +4,24 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md', '.github/**']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Середовище для ручної публікації
+        type: choice
+        default: ubuntu-latest
+        options:
+          - ubuntu-latest
+          - ubuntu-slim
+          - ubuntu-24.04-arm
+          - macos-15
 permissions:
   contents: read
 concurrency:
-  group: pages
+  group: pages-${{ inputs.runner || 'ubuntu-latest' }}
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +44,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
